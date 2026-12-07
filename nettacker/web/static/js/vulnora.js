@@ -89,3 +89,21 @@
     document.body.appendChild(tg);
   });
 })();
+
+/* show how many profiles / scan methods are selected */
+document.addEventListener("DOMContentLoaded", function () {
+  [["#profiles", "all_profiles"], ["#selected_modules", "all"]].forEach(function (p) {
+    var box = document.querySelector(p[0]);
+    var group = box && box.closest(".form-group");
+    var h = group && group.previousElementSibling;
+    if (!h || h.tagName !== "H3") return;
+    var badge = document.createElement("span");
+    badge.className = "v-count";
+    h.appendChild(badge);
+    function update() {
+      var n = Array.prototype.filter.call(box.querySelectorAll("input:checked"), function (i) { return i.id !== p[1]; }).length;
+      badge.textContent = n ? n + " selected" : "";
+    }
+    ["change", "click"].forEach(function (ev) { box.addEventListener(ev, function () { setTimeout(update, 50); }); });
+  });
+});
