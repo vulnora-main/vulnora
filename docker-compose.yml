@@ -1,0 +1,13 @@
+services:
+  vulnora:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: --start-api --api-host 0.0.0.0 --api-access-key ${VULNORA_API_KEY}
+    container_name: vulnora
+    environment:
+      - docker_env=true
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./nettacker:/usr/src/owaspnettacker/nettacker

@@ -1,0 +1,39 @@
+# Compiled python files
+*.pyc
+
+#ignore IDE settings
+*.idea*
+*.vscode*
+*.code-workspace
+
+#setup
+build
+dist
+*egg-info*
+
+#tmp files
+*.py~
+user.txt
+pass.txt
+logs.txt
+*.log
+results.*
+.owasp-nettacker*
+.nettacker/data*
+.data*
+*.sarif
+*.dd.json
+*.DS_Store
+*.swp
+
+#codacy
+.coverage
+coverage.xml
+
+venv
+# database files
+*.sqlite3
+*.db
+__pycache__/
+report.html
+.env
