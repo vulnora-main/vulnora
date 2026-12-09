@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
-from flask import Flask, Response, abort, jsonify, make_response, render_template
+from flask import Flask, Response, abort, g, jsonify, make_response, render_template
 from flask import request as flask_request
 from itsdangerous import BadData, URLSafeTimedSerializer
 from werkzeug.serving import WSGIRequestHandler
@@ -30,6 +30,7 @@ from nettacker.api.core import (
     profiles,
     scan_methods,
 )
+from nettacker.api import accounts, limits, policy, scoped
 from nettacker.api.helpers import structure
 from nettacker.config import Config
 from nettacker.core.app import Nettacker
@@ -61,6 +62,11 @@ app.config[
 ] = (
     Config.api.api_upload_max_size
 )  # https://flask.palletsprojects.com/en/stable/patterns/fileuploads/
+if os.environ.get("VULNORA_BEHIND_PROXY", "").lower() == "true":
+    from werkzeug.middleware.proxy_fix import ProxyFix
+
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
 UPLOAD_PARAMS_READ_AT_INIT = ("targets_list", "passwords_list", "usernames_list")
 UPLOAD_PARAMS_READ_DURING_SCAN = ("read_from_file",)
 FILE_UPLOAD_PARAMS = UPLOAD_PARAMS_READ_AT_INIT + UPLOAD_PARAMS_READ_DURING_SCAN
@@ -317,6 +323,15 @@ def new_scan():
     """
     api_key_is_valid(app, flask_request)
     form_values = dict(flask_request.form)
+    form_values.pop("key", None)
+    if not g.is_admin:
+        try:
+            busy = limits.check(g.user_email)
+            if busy:
+                return jsonify(structure(status="error", msg=busy)), 503
+            policy.enforce(form_values, g.user_email)
+        except accounts.AccountError as exc:
+            return jsonify(structure(status="error", msg=exc.message)), 400
     # variables for future reference
     raw_report_path_filename = form_values.get("report_path_filename")
     http_header = form_values.get("http_header")
@@ -361,7 +376,13 @@ def new_scan():
         for file_path in uploaded_paths:
             file_path.unlink(missing_ok=True)
     app.config["OWASP_NETTACKER_CONFIG"]["options"] = nettacker_app.arguments
-    thread = Thread(target=nettacker_app.run)
+    if g.is_admin:
+        thread = Thread(target=nettacker_app.run)
+    elif limits.acquire(g.user_email):
+        thread = Thread(target=limits.run_then_release, args=(g.user_email, nettacker_app.run))
+    else:
+        busy = limits.check(g.user_email) or "The server is busy. Please try again shortly."
+        return jsonify(structure(status="error", msg=busy)), 503
     thread.start()
 
     return jsonify(vars(nettacker_app.arguments)), 200
@@ -404,6 +425,159 @@ def compare_scans():
         return jsonify(structure(status="error", msg="Invalid file path")), 400
 
 
+def _payload():
+    return flask_request.get_json(silent=True) or flask_request.form or {}
+
+
+def _account_error(exc):
+    return jsonify(structure(status="error", msg=exc.message)), exc.status
+
+
+def _with_session(res, email):
+    res.set_cookie(
+        "vsession",
+        accounts.make_session(email),
+        max_age=accounts.SESSION_DAYS * 86400,
+        httponly=True,
+        samesite="Lax",
+        secure=True,
+    )
+    return res
+
+
+def _session_email():
+    return accounts.user_from_session(flask_request.cookies.get("vsession"))
+
+
+def _require_report(report_id):
+    """Normal users may only open their own reports."""
+    if g.is_admin:
+        return
+    try:
+        rid = int(report_id)
+    except (TypeError, ValueError):
+        abort(404)
+    mine = scoped.owned_rows(accounts.user_uid(g.user_email))
+    if rid not in {r["id"] for r in mine}:
+        abort(404)
+
+
+@app.before_request
+def vulnora_admin_only_areas():
+    p = flask_request.path
+    if p.startswith("/logs/") or p == "/compare/scans":
+        api_key_is_valid(app, flask_request)
+        if not g.is_admin:
+            abort(403, "This area is available to the admin only.")
+
+
+@app.route("/account/sites", methods=["GET", "POST"])
+def account_sites():
+    api_key_is_valid(app, flask_request)
+    if g.is_admin:
+        return jsonify({"status": "ok", "sites": [], "admin": True})
+    email = g.user_email
+    try:
+        if flask_request.method == "POST":
+            accounts.site_add(email, _payload().get("host"))
+        return jsonify({"status": "ok", "sites": accounts.site_list(email), **accounts.usage(email)})
+    except accounts.AccountError as exc:
+        return _account_error(exc)
+
+
+@app.route("/account/sites/verify", methods=["POST"])
+def account_site_verify():
+    api_key_is_valid(app, flask_request)
+    if g.is_admin:
+        abort(400, "Not needed for the admin key.")
+    try:
+        return jsonify({"status": "ok", **accounts.site_verify(g.user_email, _payload().get("host"))})
+    except accounts.AccountError as exc:
+        return _account_error(exc)
+
+
+@app.route("/account/register", methods=["POST"])
+def account_register():
+    data = _payload()
+    try:
+        email = accounts.register(
+            data.get("email"),
+            data.get("password"),
+            flask_request.remote_addr,
+            str(data.get("accept_terms")).lower() in ("true", "1", "yes", "on"),
+        )
+    except accounts.AccountError as exc:
+        return _account_error(exc)
+    return jsonify({"status": "ok", "email": email, "verify_sent": True})
+
+
+@app.route("/account/verify", methods=["GET"])
+def account_verify():
+    try:
+        email = accounts.verify_email(flask_request.args.get("token", ""))
+    except accounts.AccountError as exc:
+        page = (
+            "<!doctype html><meta charset=utf-8><title>Vulnora</title>"
+            "<body style='font-family:sans-serif;background:#050810;color:#e6f0ff;text-align:center;padding:60px'>"
+            "<h2>" + exc.message + "</h2><p><a style='color:#19d3ff' href='/'>Back to Vulnora</a></p>"
+        )
+        return Response(page, status=400, mimetype="text/html")
+    res = make_response("", 302)
+    res.headers["Location"] = "/"
+    return _with_session(res, email)
+
+
+@app.route("/account/resend", methods=["POST"])
+def account_resend():
+    try:
+        accounts.resend(_payload().get("email"), flask_request.remote_addr)
+    except accounts.AccountError as exc:
+        return _account_error(exc)
+    return jsonify(structure(status="ok", msg="If that account exists and is not confirmed yet, we sent a new link."))
+
+
+@app.route("/account/login", methods=["POST"])
+def account_login():
+    data = _payload()
+    try:
+        email = accounts.authenticate(data.get("email"), data.get("password"), flask_request.remote_addr)
+    except accounts.AccountError as exc:
+        return _account_error(exc)
+    return _with_session(make_response(jsonify({"status": "ok", "email": email})), email)
+
+
+@app.route("/account/logout", methods=["POST"])
+def account_logout():
+    res = make_response(jsonify(structure(status="ok", msg="signed out")))
+    res.set_cookie("vsession", "", expires=0)
+    res.set_cookie("key", "", expires=0)
+    return res
+
+
+@app.route("/account/me", methods=["GET"])
+def account_me():
+    api_key_is_valid(app, flask_request)
+    if g.is_admin:
+        return jsonify({"status": "ok", "email": "admin", "is_admin": True})
+    return jsonify({"status": "ok", "email": g.user_email, "is_admin": False, **accounts.key_status(g.user_email)})
+
+
+@app.route("/account/key", methods=["POST"])
+def account_key_create():
+    email = _session_email()
+    if not email:
+        abort(401, _("API_invalid"))
+    return jsonify({"status": "ok", "api_key": accounts.create_key(email), **accounts.key_status(email)})
+
+
+@app.route("/account/key", methods=["DELETE"])
+def account_key_revoke():
+    email = _session_email()
+    if not email:
+        abort(401, _("API_invalid"))
+    return jsonify({"status": "ok", "revoked": accounts.revoke_key(email)})
+
+
 @app.route("/session/check", methods=["GET"])
 def session_check():
     """
@@ -429,7 +603,7 @@ def session_set():
     res = make_response(jsonify(structure(status="ok", msg=_("browser_session_valid"))))
     res.set_cookie(
         "key",
-        value=app.config["OWASP_NETTACKER_CONFIG"]["api_access_key"],
+        value=get_value(flask_request, "key"),
         httponly=True,
         samesite="Lax",
         secure=True,
@@ -448,6 +622,7 @@ def session_kill():
     """
     res = make_response(jsonify(structure(status="ok", msg=_("browser_session_killed"))))
     res.set_cookie("key", "", expires=0)
+    res.set_cookie("vsession", "", expires=0)
     return res
 
 
@@ -463,6 +638,8 @@ def get_results():
     page = get_value(flask_request, "page")
     if not page:
         page = 1
+    if not g.is_admin:
+        return jsonify(scoped.list_reports(int(page), accounts.user_uid(g.user_email))), 200
     return jsonify(select_reports(int(page))), 200
 
 
@@ -479,6 +656,7 @@ def get_result_content():
     if not scan_id:
         return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
 
+    _require_report(scan_id)
     try:
         filename, file_content = get_scan_result(scan_id)
     except Exception:
@@ -504,6 +682,7 @@ def get_results_json():
     result_id = get_value(flask_request, "id")
     if not result_id:
         return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
+    _require_report(result_id)
     scan_details = session.query(Report).filter(Report.id == result_id).first()
     json_object = json.dumps(get_logs_by_scan_id(scan_details.scan_unique_id))
     filename = ".".join(scan_details.report_path_filename.split(".")[:-1])[1:] + ".json"
@@ -527,6 +706,7 @@ def get_results_csv():  # todo: need to fix time format
     result_id = get_value(flask_request, "id")
     if not result_id:
         return jsonify(structure(status="error", msg=_("invalid_scan_id"))), 400
+    _require_report(result_id)
     scan_details = session.query(Report).filter(Report.id == result_id).first()
     data = get_logs_by_scan_id(scan_details.scan_unique_id)
     if not data:

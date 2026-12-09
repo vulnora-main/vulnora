@@ -1,6 +1,7 @@
+import hmac
 import os
 
-from flask import abort
+from flask import abort, g
 
 from nettacker.config import Config
 from nettacker.core.app import Nettacker
@@ -139,8 +140,21 @@ def api_key_is_valid(app, flask_request):
         200 HTTP code if it's valid otherwise 401 error
 
     """
-    if app.config["OWASP_NETTACKER_CONFIG"]["api_access_key"] != get_value(flask_request, "key"):
+    from nettacker.api import accounts
+
+    supplied = str(get_value(flask_request, "key") or "")
+    admin_key = str(app.config["OWASP_NETTACKER_CONFIG"]["api_access_key"])
+    if supplied and hmac.compare_digest(supplied.encode(), admin_key.encode()):
+        g.user_email = "admin"
+        g.is_admin = True
+        return
+    email = accounts.user_from_api_key(supplied) if supplied else None
+    if not email:
+        email = accounts.user_from_session(flask_request.cookies.get("vsession"))
+    if not email:
         abort(401, _("API_invalid"))
+    g.user_email = email
+    g.is_admin = False
     return
 
 

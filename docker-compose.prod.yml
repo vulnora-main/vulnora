@@ -1,0 +1,39 @@
+services:
+  vulnora:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: --start-api --api-host 0.0.0.0 --api-access-key ${VULNORA_API_KEY}
+    container_name: vulnora
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - docker_env=true
+      - VULNORA_DATA_DIR=/data
+    expose:
+      - "5000"
+    volumes:
+      - ./nettacker:/usr/src/owaspnettacker/nettacker
+      - vulnora_data:/data
+
+  caddy:
+    image: caddy:2
+    container_name: vulnora-caddy
+    restart: unless-stopped
+    depends_on:
+      - vulnora
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - VULNORA_DOMAIN=${VULNORA_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  vulnora_data:
+    name: vulnora_data
+  caddy_data:
+  caddy_config:

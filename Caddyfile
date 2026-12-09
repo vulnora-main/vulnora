@@ -1,0 +1,12 @@
+{$VULNORA_DOMAIN} {
+    encode gzip
+    request_body {
+        max_size 12MB
+    }
+    header Strict-Transport-Security "max-age=31536000"
+    reverse_proxy https://vulnora:5000 {
+        transport http {
+            tls_insecure_skip_verify
+        }
+    }
+}

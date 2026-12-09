@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vulnora - install a web security scanner with one command</title>
+<meta name="description" content="Vulnora is a self-hosted web security scanner. Install it with one command and scan your own websites.">
+<link rel="icon" href="vulnora-mark.svg">
+<style>
+:root{--bg:#04070d;--card:rgba(12,22,40,.8);--line:rgba(60,140,255,.28);--tx:#e6f0ff;--mut:#8ea3c4;--c1:#19d3ff;--c2:#1f6bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(60% 50% at 15% 0,rgba(31,107,255,.3),transparent),radial-gradient(45% 40% at 95% 15%,rgba(25,211,255,.18),transparent);animation:drift 16s ease-in-out infinite alternate}
+body:after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.25;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:52px 52px;-webkit-mask-image:radial-gradient(70% 60% at 50% 25%,#000,transparent);mask-image:radial-gradient(70% 60% at 50% 25%,#000,transparent);animation:grid 30s linear infinite}
+@keyframes drift{to{transform:scale(1.12) translate(2%,3%)}}
+@keyframes grid{to{background-position:0 52px,52px 0}}
+@keyframes float{50%{transform:translateY(-8px)}}
+@keyframes ring{from{transform:scale(.6);opacity:.6}to{transform:scale(1.25);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+@keyframes blink{50%{opacity:0}}
+a{color:var(--c1)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em;text-decoration:none;color:var(--tx)}
+.brand img{height:34px}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center;padding:40px 0 20px}
+h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:0 0 16px;animation:rise .8s both}
+h1 span{background:linear-gradient(90deg,var(--c2),var(--c1));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);font-size:18px;animation:rise .8s .15s both}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;animation:rise .8s .3s both}
+.btn{display:inline-block;padding:11px 26px;border-radius:999px;border:1px solid var(--line);color:var(--tx);text-decoration:none;font-weight:600;transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 0 22px rgba(25,211,255,.3)}
+.btn.p{background:linear-gradient(135deg,var(--c2),var(--c1));border:0;color:#fff}
+.art{position:relative;text-align:center}
+.art img{position:relative;z-index:2;width:100%;max-width:380px;mix-blend-mode:screen;animation:float 5s ease-in-out infinite}
+.art i{position:absolute;inset:10%;border-radius:50%;border:1px solid var(--c1);animation:ring 4.5s ease-out infinite}
+.art i+i{animation-delay:2.2s}
+section{padding:34px 0}
+h2{font-size:26px;margin:0 0 6px}.sub{color:var(--mut);margin:0 0 18px}
+.term{position:relative;background:#02050b;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 0 40px rgba(25,211,255,.12)}
+.bar{display:flex;gap:6px;padding:10px 14px;background:rgba(60,140,255,.1)}
+.bar b{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.term pre{margin:0;padding:18px 90px 18px 18px;overflow-x:auto;font:14px/1.7 ui-monospace,Menlo,Consolas,monospace;color:#cfe8ff;white-space:pre-wrap;word-break:break-all}
+.cur:after{content:"\258B";color:var(--c1);animation:blink 1s steps(2) infinite}
+.copy{position:absolute;top:8px;right:10px;padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--c1);cursor:pointer;font:600 12px "Segoe UI",sans-serif}
+.copy:hover{background:var(--c1);color:#04070d}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s}
+.card:hover{border-color:var(--c1);box-shadow:0 0 24px rgba(25,211,255,.2)}
+.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mut);font-size:14px}
+.n{display:inline-flex;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--c2),var(--c1));color:#fff;font-weight:700;align-items:center;justify-content:center;margin-bottom:8px}
+code{background:rgba(25,211,255,.12);color:var(--c1);border-radius:6px;padding:1px 6px}
+.cmds{display:grid;gap:14px}.cmds p{margin:0 0 4px;color:var(--mut);font-size:14px}
+.warn{border-left:3px solid #fbbf24;background:rgba(251,191,36,.08);padding:14px 18px;border-radius:0 12px 12px 0;color:#f3d98b}
+footer{padding:30px 0 50px;text-align:center;color:var(--mut);font-size:13px}
+.rv{opacity:0;transform:translateY(20px);transition:opacity .7s,transform .7s}.rv.on{opacity:1;transform:none}
+@media(max-width:760px){.hero{grid-template-columns:1fr}.art{order:-1}.art img{max-width:230px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+</style><noscript><style>.rv{opacity:1;transform:none}</style></noscript></head>
+<body><div class="wrap">
+<nav><a class="brand" href="#"><img src="vulnora-mark.svg" alt="">VULNORA</a><a href="https://github.com/vulnora-main/vulnora">GitHub</a></nav>
+<header class="hero"><div>
+<h1>Find the weak spots in <span>your own websites.</span></h1>
+<p>Vulnora is a self-hosted web security scanner with accounts, personal API keys and reports. Install it with one command and run it on your own computer.</p>
+<div class="btns"><a class="btn p" href="#install">Install now</a><a class="btn" href="https://github.com/vulnora-main/vulnora">View source</a></div></div>
+<div class="art"><i></i><i></i><img src="vulnora-logo.jpg" alt="Vulnora logo"></div></header>
+
+<section id="install" class="rv"><h2>Install</h2><p class="sub">Needs Docker. Works on Linux, macOS and Windows with WSL.</p>
+<div class="term"><div class="bar"><b></b><b></b><b></b></div><pre data-copy="curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh | bash"><span id="t" class="cur">curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh | bash</span></pre></div>
+<p class="sub" style="margin-top:16px">Want to read the script first? Download it, look at it, then run it:</p>
+<div class="term"><pre data-copy="curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh -o install.sh
+less install.sh
+bash install.sh">curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh -o install.sh
+less install.sh
+bash install.sh</pre></div></section>
+
+<section class="rv"><h2>After the install</h2><p class="sub">Three steps.</p><div class="grid">
+<div class="card"><div class="n">1</div><h3>Open it</h3><p>Go to <code>https://localhost:5000</code>. Your browser warns once about the certificate, because it is made on your own computer. Choose Advanced, then continue.</p></div>
+<div class="card"><div class="n">2</div><h3>Sign in</h3><p>The installer prints your admin key. Click Sign in, open "I already have an API key" and paste it.</p></div>
+<div class="card"><div class="n">3</div><h3>Run a scan</h3><p>Open New Scan, add a site you own, pick the checks and press Submit. Results appear under Results.</p></div></div></section>
+
+<section class="rv"><h2>What you get</h2><p class="sub">Everything runs on your own machine.</p><div class="grid">
+<div class="card"><h3>Discover</h3><p>Port scans, subdomains and service detection.</p></div>
+<div class="card"><h3>Check</h3><p>Known vulnerabilities, missing security headers, TLS and certificate problems.</p></div>
+<div class="card"><h3>Report</h3><p>HTML, JSON and CSV reports, with a graph of what was found.</p></div>
+<div class="card"><h3>Control</h3><p>Accounts, personal API keys, daily limits and site-ownership checks.</p></div></div></section>
+
+<section class="rv"><h2>Everyday commands</h2><p class="sub">Run them in the install folder (<code>cd ~/vulnora</code>). Add <code>sudo</code> in front if Docker asks for it.</p><div class="cmds">
+<div><p>Update to the newest version (keeps your settings and data)</p><div class="term"><pre data-copy="curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh | bash">curl -fsSL https://raw.githubusercontent.com/vulnora-main/vulnora/main/install.sh | bash</pre></div></div>
+<div><p>Show your admin key</p><div class="term"><pre data-copy="grep VULNORA_API_KEY ~/vulnora/.env">grep VULNORA_API_KEY ~/vulnora/.env</pre></div></div>
+<div><p>Stop</p><div class="term"><pre data-copy="cd ~/vulnora &amp;&amp; docker compose down">cd ~/vulnora &amp;&amp; docker compose down</pre></div></div>
+<div><p>Start again</p><div class="term"><pre data-copy="cd ~/vulnora &amp;&amp; docker compose up -d">cd ~/vulnora &amp;&amp; docker compose up -d</pre></div></div>
+<div><p>See the logs</p><div class="term"><pre data-copy="cd ~/vulnora &amp;&amp; docker compose logs -f">cd ~/vulnora &amp;&amp; docker compose logs -f</pre></div></div>
+<div><p>Uninstall (deletes your data too)</p><div class="term"><pre data-copy="cd ~/vulnora &amp;&amp; docker compose down &amp;&amp; cd ~ &amp;&amp; sudo rm -rf ~/vulnora">cd ~/vulnora &amp;&amp; docker compose down &amp;&amp; cd ~ &amp;&amp; sudo rm -rf ~/vulnora</pre></div></div>
+</div></section>
+
+<section class="rv"><div class="warn"><b>Use it only on websites you own, or have written permission to test.</b> Scanning other people's systems is illegal in most countries.</div></section>
+<footer>Vulnora is based on <a href="https://github.com/OWASP/Nettacker">OWASP Nettacker</a>, licensed under the Apache License 2.0.<br><a href="https://github.com/vulnora-main/vulnora">Source code</a></footer>
+</div>
+<script>
+(function(){
+[].forEach.call(document.querySelectorAll("[data-copy]"),function(p){var b=document.createElement("button");b.className="copy";b.textContent="Copy";b.onclick=function(){navigator.clipboard.writeText(p.getAttribute("data-copy"));b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1600)};p.parentNode.appendChild(b)});
+var t=document.getElementById("t");
+if(t&&!matchMedia("(prefers-reduced-motion:reduce)").matches){var s=t.textContent,i=0;t.textContent="";(function k(){t.textContent=s.slice(0,++i);if(i<s.length)setTimeout(k,22)})()}
+var io=new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add("on");io.unobserve(x.target)}})},{threshold:.12});
+[].forEach.call(document.querySelectorAll(".rv"),function(e){io.observe(e)});
+})();
+</script></body></html>
